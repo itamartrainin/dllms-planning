@@ -1,0 +1,75 @@
+# Star-Path training configuration. Any field can be overridden on the command
+# line, e.g.  python train.py training.model_type=ar graph.num_arms=5
+
+graph:
+  type: star_path       # star_path | two_sided_star
+  num_arms: 2           # d: arms around the center
+  arm_length: 5         # l: vertices per arm, center included
+  path_length: 5        # path tokens to predict (= arm_length for the full path, 2 for 2nd-vertex only)
+  reverse: false        # true: write the path target -> center (the 1st-order task)
+  num_node_names: 100   # |V|: size of the vertex pool (= vocabulary size, plus [MASK])
+
+data:
+  root: data            # where generate_data.py writes the test sets
+  name: ARMS_${graph.num_arms}_ARMLEN_${graph.arm_length}_PATHLEN_${graph.path_length}_REV_${graph.reverse}_N_${graph.num_node_names}
+  test_dir: ${data.root}/${graph.type}/${data.name}
+
+training:
+  model_type: nar       # nar (masked diffusion) | ar (autoregressive)
+  seed: 42
+  batch_size: 1024
+  max_samples: 50_000_000   # training budget, in examples
+  grad_on_prefix: true      # false: loss on path tokens only (the prefix-gradient ablation)
+  log_freq: 250             # in optimizer steps
+  eval_freq: 250            # in optimizer steps
+  snapshot_freq: ${training.eval_freq}
+  keep_snapshots: 0         # keep only the last N step-stamped checkpoints (0 = keep all)
+  pass_threshold: 0.95      # stop once exact match >= threshold ...
+  pass_history: 10          # ... for this many consecutive evaluations
+
+eval:
+  batch_size: 1024
+  loss_times: [0.0, 0.25, 0.5, 0.75]   # NAR eval loss is reported at these diffusion times
+  hint_tokens: 3                       # second accuracy metric: the first N path tokens are given
+
+optim:
+  lr: 3e-4
+  beta1: 0.9
+  beta2: 0.95
+  eps: 1e-8
+  weight_decay: 0.03
+  warmup: 5000
+  eta_min_ratio: 0.01
+  grad_clip: 1.0
+  accumulation_steps: 1
+  fused: false
+
+noise:
+  exponent: 1.0         # masking schedule: P(token is not masked at time t) = t ** exponent
+
+model:
+  arch: transformer     # transformer | mamba (mamba: AR only)
+  hidden_size: 384
+  cond_dim: 4
+  n_blocks: 12
+  n_heads: 6
+  dropout: 0.1
+  mamba:                # used when arch=mamba; 21.3M parameters, matching the transformer
+    n_layers: 22
+    state_size: 16
+    expand: 2
+    conv_kernel: 4
+
+logging:
+  wandb: false
+  project: star-path
+  group: null
+
+output_dir: outputs
+resume_dir: null        # path of a run directory to continue training from
+
+hydra:
+  run:
+    dir: ${output_dir}/${graph.type}/${data.name}/${training.model_type}_${model.arch}/seed_${training.seed}_${now:%Y%m%d_%H%M%S}
+  job:
+    chdir: false

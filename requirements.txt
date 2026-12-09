@@ -1,0 +1,13 @@
+torch>=2.3
+einops
+hydra-core>=1.3
+omegaconf
+numpy
+tqdm
+matplotlib
+scikit-learn
+networkx
+# Mamba baseline only (model.arch=mamba)
+transformers>=4.39
+# optional: Weights & Biases logging (logging.wandb=true)
+# wandb
